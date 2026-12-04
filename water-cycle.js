@@ -210,10 +210,10 @@ function initWaterCycleApp() {
 	scene.background = new THREE.Color('#F3F2EE');
 
 	const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.8, 620);
-	const CAM_POS = new THREE.Vector3(-8.2, 46.8, 92.5);
-	const CAM_TGT = new THREE.Vector3(0.0, -0.4, 0.4);
-	const EXP_CAM_POS = new THREE.Vector3(-2.0, 57.5, 180.0);
-	const EXP_CAM_TGT = new THREE.Vector3(-2.0, 4.8, 2.5);
+	const CAM_POS = new THREE.Vector3(-7.6, 45.5, 92.5);
+	const CAM_TGT = new THREE.Vector3(0.6, -1.7, 0.4);
+	const EXP_CAM_POS = new THREE.Vector3(-8.5, 55.2, 182.0);
+	const EXP_CAM_TGT = new THREE.Vector3(-8.5, 2.8, 2.5);
 	camera.position.copy(CAM_POS);
 
 	const controls = new OrbitControls(camera, canvas);

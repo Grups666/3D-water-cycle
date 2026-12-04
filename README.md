@@ -4,7 +4,7 @@
 
 A multi-scale, zero-dependency interactive 3D diagram of Earth's global water cycle—depicting **15 global water storage pools**, **18 natural and anthropogenic fluxes**, and **6 deconstructible basin modules** with progressive sub-layer inspection.
 
-![Interactive 3D Water Cycle](./preview.webp)
+![Interactive 3D Water Cycle — Modules Assembled vs Modules Exploded](./readme-overview.png)
 
 ## Highlights
 
