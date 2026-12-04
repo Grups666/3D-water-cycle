@@ -10,23 +10,26 @@
 <meta property="og:image" content="https://grups666.github.io/3D-water-cycle/preview.webp">
 <meta property="og:type" content="website">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<link rel="stylesheet" href="./water-cycle.css?v=20261205c">
+<link rel="stylesheet" href="./water-cycle.css?v=20261205d">
+<link rel="stylesheet" href="./tutorial.css?v=20261205d">
 <style>
 :root{--cyw-wc-hd-h:54px;--wc-ink:#0E1B2C;--wc-ink-soft:#2A3950;--wc-teal:#0F766E;--wc-sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:#F6F3EC;color:#0E1B2C;font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:#F3F2EE;color:#0E1B2C;font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 .container{max-width:1380px;margin:0 auto;padding:0 32px}
-.wc-standalone-bar{height:54px;background:#F6F3EC;border-bottom:1px solid #D8D3C8;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;padding:0 22px;position:sticky;top:0;z-index:60}
+.wc-standalone-bar{height:54px;background:#F3F2EE;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;padding:0 22px;position:sticky;top:0;z-index:60}
+.wc-standalone-left{display:inline-flex;align-items:center;gap:10px;min-width:0}
 .wc-standalone-brand{font-family:Georgia,"Times New Roman",serif;font-size:18.5px;font-weight:600;color:#0E1B2C;letter-spacing:-.01em;white-space:nowrap}
 .wc-standalone-center{justify-self:center;display:flex;align-items:center}
-.wc-standalone-bar .cyw-wc-seg{width:auto;min-width:308px;border-radius:8px;background:#EAE5DA;border-color:#C9C3B6}
+.wc-standalone-bar .cyw-wc-seg{width:auto;min-width:308px;border-radius:8px;background:#E6E3DC;border-color:#CFCBC1}
 .wc-standalone-bar .cyw-wc-seg button{height:32px;padding:0 16px;font-size:13.2px;font-weight:550}
-.wc-standalone-gh{justify-self:end;height:32px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;font-size:13.2px;font-weight:600;color:#0E1B2C;background:#fff;border:1px solid #D8D3C8;text-decoration:none;white-space:nowrap;transition:border-color .15s,background .15s}
-.wc-standalone-gh:hover{background:#EFE9DC;border-color:#0F766E;color:#0F766E}
+.wc-standalone-gh{justify-self:end;height:32px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;font-size:13.2px;font-weight:600;color:#0E1B2C;background:#fff;border:1px solid #D5D0C5;text-decoration:none;white-space:nowrap;transition:border-color .15s,background .15s,opacity .18s}
+.wc-standalone-gh:hover{background:#EAE7E0;border-color:#0F766E;color:#0F766E}
 @media (max-width:820px){
   :root{--cyw-wc-hd-h:94px}
   .wc-standalone-bar{height:auto;min-height:54px;padding:10px 14px;grid-template-columns:1fr auto;row-gap:8px}
-  .wc-standalone-brand{font-size:16.5px}
+  .wc-standalone-left{gap:8px}
+  .wc-standalone-brand{font-size:16px}
   .wc-standalone-center{grid-column:1 / -1;grid-row:2;width:100%}
   .wc-standalone-bar .cyw-wc-seg{width:100%;min-width:0}
   .container{padding:0 18px}
@@ -35,7 +38,13 @@ body{margin:0;background:#F6F3EC;color:#0E1B2C;font-family:"Inter",system-ui,-ap
 </head>
 <body>
 <header class="wc-standalone-bar">
-  <span class="wc-standalone-brand">Interactive 3D Water Cycle</span>
+  <div class="wc-standalone-left">
+    <span class="wc-standalone-brand">Interactive 3D Water Cycle</span>
+    <button type="button" class="wc-tut-trigger" id="wc-tut-trigger" aria-label="Start interactive tutorial">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M6.8 5.6L10.6 8l-3.8 2.4V5.6z" fill="currentColor" stroke="none"/></svg>
+      <span>Tutorial</span>
+    </button>
+  </div>
   <div class="wc-standalone-center">
     <div class="cyw-wc-seg cols-2" id="cyw-wc-arch-mode" role="group" aria-label="Switch basin modules between assembled and exploded view">
       <button type="button" class="is-active" data-arch="coupled">Modules Assembled</button>
@@ -617,6 +626,7 @@ body{margin:0;background:#F6F3EC;color:#0E1B2C;font-family:"Inter",system-ui,-ap
 	</section>
 </div>
 
-<script type="module" src="./water-cycle.js?v=20261205c"></script>
+<script type="module" src="./water-cycle.js?v=20261205d"></script>
+<script type="module" src="./tutorial.js?v=20261205d"></script>
 </body>
 </html>
