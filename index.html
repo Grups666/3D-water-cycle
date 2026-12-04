@@ -12,22 +12,36 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <link rel="stylesheet" href="./water-cycle.css">
 <style>
-:root{--cyw-wc-hd-h:54px}
+:root{--cyw-wc-hd-h:54px;--wc-ink:#0E1B2C;--wc-ink-soft:#2A3950;--wc-teal:#0F766E;--wc-sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:#F6F3EC;color:#0E1B2C;font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 .container{max-width:1380px;margin:0 auto;padding:0 32px}
-.wc-standalone-bar{height:54px;background:#F6F3EC;border-bottom:1px solid #D8D3C8;display:flex;align-items:center;gap:14px;padding:0 22px;position:sticky;top:0;z-index:60}
-.wc-standalone-brand{font-family:Georgia,"Times New Roman",serif;font-size:18.5px;font-weight:600;color:#0E1B2C;letter-spacing:-.01em}
-.wc-standalone-sub{font-size:13.5px;color:#5E6B7E}
-.wc-standalone-gh{margin-left:auto;height:32px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;font-size:13.2px;font-weight:600;color:#0E1B2C;background:#fff;border:1px solid #D8D3C8;text-decoration:none;transition:border-color .15s,background .15s}
+.wc-standalone-bar{height:54px;background:#F6F3EC;border-bottom:1px solid #D8D3C8;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;padding:0 22px;position:sticky;top:0;z-index:60}
+.wc-standalone-brand{font-family:Georgia,"Times New Roman",serif;font-size:18.5px;font-weight:600;color:#0E1B2C;letter-spacing:-.01em;white-space:nowrap}
+.wc-standalone-center{justify-self:center;display:flex;align-items:center}
+.wc-standalone-bar .cyw-wc-seg{width:auto;min-width:308px;border-radius:8px;background:#EAE5DA;border-color:#C9C3B6}
+.wc-standalone-bar .cyw-wc-seg button{height:32px;padding:0 16px;font-size:13.2px;font-weight:550}
+.wc-standalone-gh{justify-self:end;height:32px;padding:0 12px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;font-size:13.2px;font-weight:600;color:#0E1B2C;background:#fff;border:1px solid #D8D3C8;text-decoration:none;white-space:nowrap;transition:border-color .15s,background .15s}
 .wc-standalone-gh:hover{background:#EFE9DC;border-color:#0F766E;color:#0F766E}
-@media (max-width:780px){.wc-standalone-sub{display:none}.container{padding:0 18px}}
+@media (max-width:820px){
+  :root{--cyw-wc-hd-h:94px}
+  .wc-standalone-bar{height:auto;min-height:54px;padding:10px 14px;grid-template-columns:1fr auto;row-gap:8px}
+  .wc-standalone-brand{font-size:16.5px}
+  .wc-standalone-center{grid-column:1 / -1;grid-row:2;width:100%}
+  .wc-standalone-bar .cyw-wc-seg{width:100%;min-width:0}
+  .container{padding:0 18px}
+}
 </style>
 </head>
 <body>
 <header class="wc-standalone-bar">
   <span class="wc-standalone-brand">Interactive 3D Water Cycle</span>
-  <span class="wc-standalone-sub">USGS Water Science School (2022) &amp; Abbott et al. (2019)</span>
+  <div class="wc-standalone-center">
+    <div class="cyw-wc-seg cols-2" id="cyw-wc-arch-mode" role="group" aria-label="Switch basin modules between assembled and exploded view">
+      <button type="button" class="is-active" data-arch="coupled">Modules Assembled</button>
+      <button type="button" data-arch="exploded">Modules Exploded</button>
+    </div>
+  </div>
   <a class="wc-standalone-gh" href="https://github.com/Grups666/3D-water-cycle" target="_blank" rel="noopener">GitHub &#8599;</a>
 </header>
 <div class="cyw-wc-wrap" id="cyw-wc-top">
@@ -35,13 +49,13 @@ body{margin:0;background:#F6F3EC;color:#0E1B2C;font-family:"Inter",system-ui,-ap
 		<canvas id="cyw-wc-gl" class="cyw-wc-canvas"></canvas>
 		<div id="cyw-wc-labels" class="cyw-wc-labels" aria-hidden="false"></div>
 
-		<!-- Collapsed Top-Left Panel Reopen Trigger (smoothly visible when panel is collapsed) -->
-		<button type="button" class="cyw-wc-legend-toggle" id="cyw-wc-legend-toggle" aria-expanded="true" aria-controls="cyw-wc-legend" aria-label="Expand Pools and Fluxes panel" title="Expand panel" aria-hidden="true" tabindex="-1">
+		<!-- Collapsed Top-Left Panel Reopen Trigger (visible by default) -->
+		<button type="button" class="cyw-wc-legend-toggle is-visible" id="cyw-wc-legend-toggle" aria-expanded="false" aria-controls="cyw-wc-legend" aria-label="Expand Pools and Fluxes panel" title="Legend & Controls" aria-hidden="false" tabindex="0">
 			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg>
 		</button>
 
-		<!-- Top-Left Collapsible USGS "Pools and Fluxes" Legend & Controls Panel -->
-		<aside class="cyw-wc-legend" id="cyw-wc-legend" aria-label="Pools and Fluxes Legend and Controls">
+		<!-- Top-Left Collapsible USGS "Pools and Fluxes" Legend & Controls Panel (collapsed by default) -->
+		<aside class="cyw-wc-legend is-collapsed" id="cyw-wc-legend" aria-label="Pools and Fluxes Legend and Controls" aria-hidden="true">
 			<div class="cyw-wc-legend-hd">
 				<div class="cyw-wc-legend-toprow">
 					<div class="cyw-wc-legend-title">
@@ -92,14 +106,6 @@ body{margin:0;background:#F6F3EC;color:#0E1B2C;font-family:"Inter",system-ui,-ap
 						<svg viewBox="0 0 22 16" aria-hidden="true"><path d="M4 11a6 5 0 1 1 13-3" fill="none" stroke="#1D5B79" stroke-width="1.6" stroke-linecap="round"/><path d="M14.5 5.2L17.5 8.3l-3.4 1.3" fill="none" stroke="#1D5B79" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
 						<em>circulation</em>
 					</span>
-				</div>
-			</div>
-
-			<div class="cyw-wc-ctrl-block">
-				<span class="cyw-wc-ctrl-label">Basin Modules</span>
-				<div class="cyw-wc-seg cols-2" id="cyw-wc-arch-mode" role="group" aria-label="Switch basin modules between assembled and exploded view">
-					<button type="button" class="is-active" data-arch="coupled">Modules Assembled</button>
-					<button type="button" data-arch="exploded">Modules Exploded</button>
 				</div>
 			</div>
 

@@ -210,10 +210,10 @@ function initWaterCycleApp() {
 	scene.background = new THREE.Color('#F3F2EE');
 
 	const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.8, 620);
-	const CAM_POS = new THREE.Vector3(-14.3, 48.0, 94.6);
-	const CAM_TGT = new THREE.Vector3(-5.3, -0.6, 0.4);
-	const EXP_CAM_POS = new THREE.Vector3(-8.4, 59.2, 189.0);
-	const EXP_CAM_TGT = new THREE.Vector3(-8.4, 5.0, 2.5);
+	const CAM_POS = new THREE.Vector3(-8.2, 46.8, 92.5);
+	const CAM_TGT = new THREE.Vector3(0.0, -0.4, 0.4);
+	const EXP_CAM_POS = new THREE.Vector3(-2.0, 57.5, 180.0);
+	const EXP_CAM_TGT = new THREE.Vector3(-2.0, 4.8, 2.5);
 	camera.position.copy(CAM_POS);
 
 	const controls = new OrbitControls(camera, canvas);
@@ -4116,9 +4116,8 @@ function initWaterCycleApp() {
 		legToggle.setAttribute('aria-expanded', String(open));
 		syncLabelsAndTopology();
 	}
-	if (window.innerWidth <= 860) {
-		setLegendOpen(false);
-	}
+	/* Collapse top-left legend panel by default so the 3D basin opens centered and unobstructed */
+	setLegendOpen(false);
 	legCollapse?.addEventListener('click', () => setLegendOpen(false));
 	legToggle?.addEventListener('click', () => setLegendOpen(true));
 
