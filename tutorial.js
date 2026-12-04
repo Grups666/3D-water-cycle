@@ -1,4 +1,10 @@
-/* Interactive 3D Water Cycle — 5-Step Game-Style Guided Tutorial */
+/* Interactive 3D Water Cycle — 5-Step Game-Style Guided Tutorial (v2)
+ * Step 1: Orbit & Zoom (dual checklist on live 3D canvas)
+ * Step 2: Inspect a pool or flux (central highlighted label + unmistakable "Click here" beacon)
+ * Step 3: Explode into 6 modules (L1 macro deconstruction)
+ * Step 4: Open a module's L2 internal layers (L2 stratigraphic deconstruction)
+ * Step 5: Unlock Reference & Quantitative Data (bottom-right dock + scroll-lock explanation)
+ */
 (() => {
 	'use strict';
 
@@ -6,19 +12,22 @@
 	const canvas = document.getElementById('cyw-wc-gl');
 	const labelsWrap = document.getElementById('cyw-wc-labels');
 	const subbar = document.getElementById('cyw-wc-subbar');
+	const modbar = document.getElementById('cyw-wc-modbar');
 	const archGroup = document.getElementById('cyw-wc-arch-mode');
+	const refDock = document.querySelector('.cyw-wc-ref-dock');
+	const scrollCue = document.getElementById('cyw-wc-scroll-cue');
 	if (!triggerBtn || !canvas) return;
 
+	/* Prefer prominent CENTRAL labels so Step 2 is instantly obvious at a glance */
 	const PREFERRED_LABELS = [
-		'p_ocean_mix',
 		'p_rivers',
+		'p_reservoirs',
+		'p_soil',
 		'p_glacier',
+		'p_lake_fresh',
 		'p_atm_land',
 		'p_gw',
-		'p_reservoirs',
-		'p_lake_fresh',
-		'f_prec_land',
-		'f_evap_ocean',
+		'p_ocean_mix',
 	];
 
 	const CALLOUT_DURATION = 5000;
@@ -26,36 +35,29 @@
 
 	const STEPS = [
 		{
-			id: 'rotate',
-			title: 'Rotate the 3D basin',
-			desc: 'Drag anywhere on the basin to orbit and inspect it from another angle.',
-			mode: 'canvas',
-			gesture: 'drag',
-		},
-		{
-			id: 'zoom',
-			title: 'Zoom closer',
-			desc: 'Scroll your mouse wheel (or pinch) to zoom into surface and underground layers.',
-			mode: 'canvas',
-			gesture: 'zoom',
+			id: 'navigate',
+			title: 'Orbit & zoom the 3D basin',
+			desc: 'Drag anywhere on the basin to rotate, and scroll your wheel (or pinch) to zoom in.',
 		},
 		{
 			id: 'inspect',
 			title: 'Inspect a pool or flux',
-			desc: 'Click the highlighted label to view its volume, sources, and pathways.',
-			mode: 'element',
-		},
-		{
-			id: 'subsystem',
-			title: 'Jump to a subsystem',
-			desc: 'Click any subsystem below to focus on a regional hydrological process.',
-			mode: 'element',
+			desc: 'Click the glowing label to open its global volume, upstream sources, and outflow pathways.',
 		},
 		{
 			id: 'explode',
-			title: 'Separate the 6 modules',
-			desc: 'Click Modules Exploded at the top to take the water cycle apart module by module.',
-			mode: 'element',
+			title: 'Separate the 6 modules (L1)',
+			desc: 'Click Modules Exploded at the top to break the global basin into 6 hydrological domains.',
+		},
+		{
+			id: 'layers',
+			title: 'Deconstruct L2 internal layers',
+			desc: 'Pick any module below (e.g. Groundwater) to isolate it and expand its internal L2 layers.',
+		},
+		{
+			id: 'data',
+			title: 'Explore quantitative data tables',
+			desc: 'Page scroll is locked for 3D zoom. Click Reference & Quantitative Data at bottom-right to unlock full USGS tables.',
 		},
 	];
 
@@ -65,6 +67,7 @@
 	let stepCleanup = null;
 	let rafId = 0;
 	let flashTimer = 0;
+
 	let calloutEl = null;
 	let calloutRaf = 0;
 	let calloutPaused = false;
@@ -98,7 +101,7 @@
 	function positionCallout() {
 		if (!calloutEl) return;
 		const r = triggerBtn.getBoundingClientRect();
-		const cw = calloutEl.offsetWidth || 320;
+		const cw = calloutEl.offsetWidth || 324;
 		const left = clamp(r.left - 12, 12, window.innerWidth - cw - 12);
 		const top = r.bottom + 12;
 		const arrowX = clamp(r.left + r.width / 2 - left - 6, 18, cw - 30);
@@ -158,7 +161,7 @@
 						'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>' +
 					'</button>' +
 				'</div>' +
-				'<p class="wc-tut-callout-body">New here? Click to launch a quick 5-step hands-on guide to the 3D water cycle.</p>' +
+				'<p class="wc-tut-callout-body">New here? Take a 5-step guided tour of 3D navigation, pools &amp; fluxes, L1/L2 deconstruction, and USGS data.</p>' +
 				'<div class="wc-tut-callout-actions">' +
 					'<button type="button" class="wc-tut-btn-primary" data-tut-start>Start tutorial</button>' +
 					'<span class="wc-tut-callout-hint">Auto-hides in 5s</span>' +
@@ -228,7 +231,7 @@
 		exitBtn = btn;
 	}
 
-	function buildCoach(idx) {
+	function buildCoach(idx, extraHtml = '') {
 		const s = STEPS[idx];
 		const card = document.createElement('div');
 		card.className = 'wc-tut-coach';
@@ -248,7 +251,8 @@
 			'</div>' +
 			'<div class="wc-tut-bars" aria-hidden="true">' + bars + '</div>' +
 			'<h3 class="wc-tut-coach-title">' + s.title + '</h3>' +
-			'<p class="wc-tut-coach-desc">' + s.desc + '</p>';
+			'<p class="wc-tut-coach-desc">' + s.desc + '</p>' +
+			extraHtml;
 
 		card.querySelector('.wc-tut-skip')?.addEventListener('click', () => {
 			if (stepCompleting) return;
@@ -264,35 +268,38 @@
 		if (!coachEl) return;
 		const vw = window.innerWidth;
 		const vh = window.innerHeight;
-		const cw = coachEl.offsetWidth || 380;
-		const ch = coachEl.offsetHeight || 136;
+		const cw = coachEl.offsetWidth || 384;
+		const ch = coachEl.offsetHeight || 144;
 		const barRect = document.querySelector('.wc-standalone-bar')?.getBoundingClientRect();
-		const subRect = subbar?.getBoundingClientRect();
+		const activeBottomBar = (modbar && !modbar.hidden) ? modbar : subbar;
+		const botBarRect = activeBottomBar?.getBoundingClientRect();
 		const topSafe = (barRect ? barRect.bottom : 54) + 14;
-		const botSafe = (subRect && subRect.height > 0 ? subRect.top : vh) - 18;
+		const botSafe = (botBarRect && botBarRect.height > 0 ? botBarRect.top : vh) - 18;
 
 		let left = (vw - cw) / 2;
 		let top = botSafe - ch;
 
 		if (placement === 'below-target' && targetRect) {
 			left = clamp(targetRect.left + targetRect.width / 2 - cw / 2, 12, vw - cw - 12);
-			top = clamp(targetRect.bottom + 18, topSafe, vh - ch - 16);
+			top = clamp(targetRect.bottom + 54, topSafe, vh - ch - 16);
+		} else if (placement === 'above-bottom-right' && targetRect) {
+			left = clamp(targetRect.right - cw, 12, vw - cw - 12);
+			top = clamp(targetRect.top - ch - 56, topSafe, vh - ch - 16);
 		} else if (placement === 'above-subbar') {
 			left = (vw - cw) / 2;
-			top = clamp(botSafe - ch - 10, topSafe, vh - ch - 16);
-		} else if (placement === 'smart' && targetRect) {
-			/* Prefer bottom-center above subbar; if target overlaps that box, place above/below */
-			const defaultTop = clamp(botSafe - ch, topSafe, vh - ch - 16);
-			const overlapsDefault = !(targetRect.bottom < defaultTop - 16 || targetRect.top > defaultTop + ch + 16);
-			if (!overlapsDefault) {
-				top = defaultTop;
-				left = (vw - cw) / 2;
-			} else if (targetRect.top - ch - 24 >= topSafe) {
-				top = targetRect.top - ch - 22;
-				left = clamp(targetRect.left + targetRect.width / 2 - cw / 2, 12, vw - cw - 12);
+			top = clamp(botSafe - ch - 46, topSafe, vh - ch - 16);
+		} else if (placement === 'beside-target' && targetRect) {
+			/* Place immediately to the right or left of the highlighted label so the eye sees both together */
+			const gap = 26;
+			if (targetRect.right + gap + cw <= vw - 16) {
+				left = targetRect.right + gap;
+				top = clamp(targetRect.top + targetRect.height / 2 - ch / 2, topSafe, botSafe - ch);
+			} else if (targetRect.left - gap - cw >= 16) {
+				left = targetRect.left - gap - cw;
+				top = clamp(targetRect.top + targetRect.height / 2 - ch / 2, topSafe, botSafe - ch);
 			} else {
-				top = clamp(targetRect.bottom + 22, topSafe, vh - ch - 16);
-				left = clamp(targetRect.left + targetRect.width / 2 - cw / 2, 12, vw - cw - 12);
+				left = (vw - cw) / 2;
+				top = clamp(botSafe - ch, topSafe, vh - ch - 16);
 			}
 		}
 
@@ -300,38 +307,30 @@
 		coachEl.style.top = Math.round(clamp(top, topSafe, vh - ch - 12)) + 'px';
 	}
 
-	function buildGesture(kind) {
+	function buildNavGesture() {
 		const g = document.createElement('div');
 		g.className = 'wc-tut-gesture';
 		g.setAttribute('aria-hidden', 'true');
-		if (kind === 'drag') {
-			g.innerHTML =
-				'<div class="wc-tut-gesture-row">' +
-					'<div class="wc-tut-drag-track"><div class="wc-tut-drag-line"></div><div class="wc-tut-drag-knob"></div></div>' +
-					'<span>Drag to rotate</span>' +
-				'</div>';
-		} else {
-			g.innerHTML =
-				'<div class="wc-tut-gesture-row">' +
-					'<div class="wc-tut-wheel-icon"><div class="wc-tut-wheel-dot"></div></div>' +
-					'<span>Scroll or pinch to zoom</span>' +
-				'</div>';
-		}
+		g.innerHTML =
+			'<div class="wc-tut-drag-track"><div class="wc-tut-drag-line"></div><div class="wc-tut-drag-knob"></div></div>' +
+			'<span>Drag to rotate</span>' +
+			'<span style="opacity:.35">·</span>' +
+			'<div class="wc-tut-wheel-icon"><div class="wc-tut-wheel-dot"></div></div>' +
+			'<span>Scroll to zoom</span>';
 		document.body.appendChild(g);
 		gestureEl = g;
 	}
 
-	function ensureSpotlight(withPointer = true) {
+	function ensureSpotlight(beaconText = 'Click here', beaconBelow = false) {
 		if (spotEl) return spotEl;
 		const s = document.createElement('div');
 		s.className = 'wc-tut-spot';
 		s.setAttribute('aria-hidden', 'true');
-		if (withPointer) {
-			s.innerHTML =
-				'<span class="wc-tut-spot-pointer">' +
-					'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5l7.5 5.2-3.4.8 1.6 3.5-1.6.7-1.6-3.5-2.5 2.3V2.5z" fill="currentColor"/></svg>' +
-				'</span>';
-		}
+		s.innerHTML =
+			'<span class="wc-tut-beacon' + (beaconBelow ? ' is-below' : '') + '">' + beaconText + '</span>' +
+			'<span class="wc-tut-spot-pointer">' +
+				'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5l7.5 5.2-3.4.8 1.6 3.5-1.6.7-1.6-3.5-2.5 2.3V2.5z" fill="currentColor"/></svg>' +
+			'</span>';
 		document.body.appendChild(s);
 		spotEl = s;
 		return s;
@@ -358,22 +357,28 @@
 		if (!labelsWrap) return null;
 		const vw = window.innerWidth;
 		const vh = window.innerHeight;
-		const isGood = el => {
+		const isGood = (el, strictCenter) => {
 			if (!el) return false;
 			if (el.classList.contains('is-hidden-scale') || el.classList.contains('is-hidden-filter') || el.classList.contains('is-occluded')) {
 				return false;
 			}
 			const r = el.getBoundingClientRect();
-			return r.width > 20 && r.height > 14 && r.left >= 24 && r.right <= vw - 24 && r.top >= 80 && r.bottom <= vh - 120;
+			const padX = strictCenter ? Math.min(180, vw * 0.14) : 24;
+			const padTop = strictCenter ? 130 : 80;
+			const padBot = strictCenter ? 180 : 110;
+			return r.width > 20 && r.height > 14 && r.left >= padX && r.right <= vw - padX && r.top >= padTop && r.bottom <= vh - padBot;
 		};
 
 		for (const id of PREFERRED_LABELS) {
-			const candidate = labelsWrap.querySelector('.wc-lb[data-nid="' + id + '"]');
-			if (isGood(candidate)) return candidate;
+			const c = labelsWrap.querySelector('.wc-lb[data-nid="' + id + '"]');
+			if (isGood(c, true)) return c;
 		}
-		const all = labelsWrap.querySelectorAll('.wc-lb');
-		for (const candidate of all) {
-			if (isGood(candidate)) return candidate;
+		for (const id of PREFERRED_LABELS) {
+			const c = labelsWrap.querySelector('.wc-lb[data-nid="' + id + '"]');
+			if (isGood(c, false)) return c;
+		}
+		for (const c of labelsWrap.querySelectorAll('.wc-lb')) {
+			if (isGood(c, false)) return c;
 		}
 		return null;
 	}
@@ -427,13 +432,14 @@
 				'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.6 3.6 7.4-8.2"/></svg>' +
 			'</div>' +
 			'<h3>You’re all set</h3>' +
-			'<p>You can orbit, zoom, inspect any pool or flux, jump into subsystems, and separate all 6 water-cycle modules.</p>' +
+			'<p>You know how to orbit and zoom, inspect pools and fluxes, explode L1 modules, open L2 internal layers, and unlock the USGS data tables.</p>' +
 			'<div class="wc-tut-done-actions">' +
-				'<button type="button" class="wc-tut-btn-primary" data-tut-overview>Back to overview</button>' +
+				'<button type="button" class="wc-tut-btn-primary" data-tut-overview>Back to 3D overview</button>' +
 				'<button type="button" class="wc-tut-btn-quiet" data-tut-close>Keep exploring</button>' +
 			'</div>';
 
 		card.querySelector('[data-tut-overview]')?.addEventListener('click', () => {
+			window.scrollTo({ top: 0, behavior: 'smooth' });
 			const c = api();
 			if (c) {
 				c.clearFocus?.();
@@ -458,89 +464,111 @@
 			return;
 		}
 
-		buildCoach(idx);
 		const c = api();
 
-		if (s.id === 'rotate') {
-			buildGesture('drag');
+		/* Step 1: Orbit & Zoom (dual interactive checklist) */
+		if (s.id === 'navigate') {
+			buildCoach(
+				idx,
+				'<div class="wc-tut-checks">' +
+					'<span class="wc-tut-check" data-chk="drag"><i></i>Drag to rotate</span>' +
+					'<span class="wc-tut-check" data-chk="zoom"><i></i>Scroll / pinch to zoom</span>' +
+				'</div>'
+			);
+			buildNavGesture();
 			positionCoach('above-subbar');
+
 			let dragging = false;
 			let last = null;
-			let dist = 0;
+			let dragDist = 0;
+			let wheelSum = 0;
+			const touches = new Map();
+			let startPinch = 0;
+			let dragDone = false;
+			let zoomDone = false;
+
+			const checkBoth = () => {
+				if (dragDone && zoomDone) completeCurrentStep('Navigation mastered!');
+			};
+			const mark = key => {
+				const el = coachEl?.querySelector('[data-chk="' + key + '"]');
+				if (el && !el.classList.contains('is-done')) {
+					el.classList.add('is-done');
+					const icon = el.querySelector('i');
+					if (icon) icon.textContent = '✓';
+				}
+			};
 
 			const onDown = e => {
 				dragging = true;
 				last = { x: e.clientX, y: e.clientY };
+				if (e.pointerType === 'touch') {
+					touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+					if (touches.size === 2) {
+						const pts = [...touches.values()];
+						startPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+					}
+				}
 			};
 			const onMove = e => {
+				if (touches.has(e.pointerId)) {
+					touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+					if (touches.size === 2 && startPinch > 0) {
+						const pts = [...touches.values()];
+						if (Math.abs(Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) - startPinch) >= 24) {
+							zoomDone = true;
+							mark('zoom');
+							checkBoth();
+						}
+					}
+				}
 				if (!dragging || !last) return;
-				dist += Math.hypot(e.clientX - last.x, e.clientY - last.y);
+				dragDist += Math.hypot(e.clientX - last.x, e.clientY - last.y);
 				last = { x: e.clientX, y: e.clientY };
-				if (dist >= 110) completeCurrentStep('Nice rotation!');
+				if (!dragDone && dragDist >= 95) {
+					dragDone = true;
+					mark('drag');
+					checkBoth();
+				}
 			};
-			const onUp = () => { dragging = false; last = null; };
+			const onUp = e => {
+				dragging = false;
+				last = null;
+				touches.delete(e.pointerId);
+				if (touches.size < 2) startPinch = 0;
+			};
+			const onWheel = e => {
+				wheelSum += Math.abs(e.deltaY || 0);
+				if (!zoomDone && wheelSum >= 160) {
+					zoomDone = true;
+					mark('zoom');
+					checkBoth();
+				}
+			};
 
 			canvas.addEventListener('pointerdown', onDown);
 			window.addEventListener('pointermove', onMove);
 			window.addEventListener('pointerup', onUp);
 			window.addEventListener('pointercancel', onUp);
+			canvas.addEventListener('wheel', onWheel, { passive: true });
 			stepCleanup = () => {
 				canvas.removeEventListener('pointerdown', onDown);
 				window.removeEventListener('pointermove', onMove);
 				window.removeEventListener('pointerup', onUp);
 				window.removeEventListener('pointercancel', onUp);
-			};
-			return;
-		}
-
-		if (s.id === 'zoom') {
-			buildGesture('zoom');
-			positionCoach('above-subbar');
-			let wheelSum = 0;
-			const touches = new Map();
-			let startPinch = 0;
-
-			const onWheel = e => {
-				wheelSum += Math.abs(e.deltaY || 0);
-				if (wheelSum >= 200) completeCurrentStep('Great zoom!');
-			};
-			const onPtrDown = e => {
-				if (e.pointerType !== 'touch') return;
-				touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-				if (touches.size === 2) {
-					const pts = [...touches.values()];
-					startPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-				}
-			};
-			const onPtrMove = e => {
-				if (!touches.has(e.pointerId)) return;
-				touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-				if (touches.size === 2 && startPinch > 0) {
-					const pts = [...touches.values()];
-					const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-					if (Math.abs(d - startPinch) >= 28) completeCurrentStep('Great zoom!');
-				}
-			};
-			const onPtrUp = e => { touches.delete(e.pointerId); if (touches.size < 2) startPinch = 0; };
-
-			canvas.addEventListener('wheel', onWheel, { passive: true });
-			canvas.addEventListener('pointerdown', onPtrDown);
-			window.addEventListener('pointermove', onPtrMove);
-			window.addEventListener('pointerup', onPtrUp);
-			window.addEventListener('pointercancel', onPtrUp);
-			stepCleanup = () => {
 				canvas.removeEventListener('wheel', onWheel);
-				canvas.removeEventListener('pointerdown', onPtrDown);
-				window.removeEventListener('pointermove', onPtrMove);
-				window.removeEventListener('pointerup', onPtrUp);
-				window.removeEventListener('pointercancel', onPtrUp);
 			};
 			return;
 		}
 
+		/* Step 2: Inspect a pool or flux (unmistakable central label + Click here beacon + adjacent coach) */
 		if (s.id === 'inspect') {
 			c?.clearFocus?.();
-			ensureSpotlight(true);
+			if (c?.getArchitectureState?.()?.archMode !== 'coupled') {
+				c?.setArchitectureMode?.('coupled', { fly: false });
+			}
+			buildCoach(idx);
+			ensureSpotlight('Click this label', false);
 			let targetEl = findBestVisibleLabel();
 			const track = () => {
 				if (!active || stepCompleting) return;
@@ -555,7 +583,7 @@
 				}
 				if (targetEl) {
 					const rect = updateSpotlightRect(targetEl.getBoundingClientRect(), 8);
-					positionCoach('smart', rect);
+					positionCoach('beside-target', rect);
 				} else {
 					positionCoach('above-subbar');
 				}
@@ -565,23 +593,22 @@
 			return;
 		}
 
-		if (s.id === 'subsystem') {
+		/* Step 3: Explode the 6 modules (L1 macro deconstruction) */
+		if (s.id === 'explode') {
 			c?.clearFocus?.();
-			if (c?.getArchitectureState?.()?.archMode !== 'coupled') {
-				c?.setArchitectureMode?.('coupled', { fly: false });
-			}
-			c?.zoomToSubsystem?.('overview');
-			ensureSpotlight(true);
+			buildCoach(idx);
+			ensureSpotlight('Click Modules Exploded', true);
+			const expBtn = archGroup?.querySelector('button[data-arch="exploded"]');
 			const track = () => {
 				if (!active || stepCompleting) return;
-				const cur = api()?.getActiveSubsystem?.();
-				if (cur && cur !== 'overview') {
-					completeCurrentStep('Subsystem focused!');
+				const st = api()?.getArchitectureState?.();
+				if (st && st.archMode === 'exploded') {
+					completeCurrentStep('6 modules separated!');
 					return;
 				}
-				if (subbar) {
-					const rect = updateSpotlightRect(subbar.getBoundingClientRect(), 6);
-					positionCoach('above-subbar', rect);
+				if (expBtn) {
+					const rect = updateSpotlightRect(expBtn.getBoundingClientRect(), 5);
+					positionCoach('below-target', rect);
 				}
 				rafId = requestAnimationFrame(track);
 			};
@@ -589,20 +616,57 @@
 			return;
 		}
 
-		if (s.id === 'explode') {
-			c?.clearFocus?.();
-			ensureSpotlight(true);
-			const expBtn = archGroup?.querySelector('button[data-arch="exploded"]');
+		/* Step 4: L2 sub-layer deconstruction (pick any module in exploded mode) */
+		if (s.id === 'layers') {
+			if (c?.getArchitectureState?.()?.archMode !== 'exploded') {
+				c?.setArchitectureMode?.('exploded', { fly: true });
+			}
+			c?.isolateModule?.('all', { fly: false });
+			buildCoach(idx);
+			ensureSpotlight('Pick any module for L2 layers', false);
 			const track = () => {
 				if (!active || stepCompleting) return;
 				const st = api()?.getArchitectureState?.();
-				if (st && st.archMode === 'exploded') {
-					completeCurrentStep('Modules separated!');
+				if (st && st.archMode === 'exploded' && st.isolatedMod && st.isolatedMod !== 'all') {
+					completeCurrentStep('L2 layers opened!');
 					return;
 				}
-				if (expBtn) {
-					const rect = updateSpotlightRect(expBtn.getBoundingClientRect(), 5);
-					positionCoach('below-target', rect);
+				if (modbar && !modbar.hidden) {
+					const rect = updateSpotlightRect(modbar.getBoundingClientRect(), 6);
+					positionCoach('above-subbar', rect);
+				} else {
+					positionCoach('above-subbar');
+				}
+				rafId = requestAnimationFrame(track);
+			};
+			rafId = requestAnimationFrame(track);
+			return;
+		}
+
+		/* Step 5: Unlock Reference & Quantitative Data at bottom-right */
+		if (s.id === 'data') {
+			window.scrollTo({ top: 0, behavior: 'instant' });
+			buildCoach(idx);
+			ensureSpotlight('Click to unlock data', false);
+
+			const onCueClick = () => {
+				completeCurrentStep('Data tables unlocked!');
+			};
+			scrollCue?.addEventListener('click', onCueClick);
+			stepCleanup = () => {
+				scrollCue?.removeEventListener('click', onCueClick);
+			};
+
+			const track = () => {
+				if (!active || stepCompleting) return;
+				if (api()?.isScrollLocked && api().isScrollLocked() === false) {
+					completeCurrentStep('Data tables unlocked!');
+					return;
+				}
+				const target = refDock || scrollCue;
+				if (target) {
+					const rect = updateSpotlightRect(target.getBoundingClientRect(), 6);
+					positionCoach('above-bottom-right', rect);
 				}
 				rafId = requestAnimationFrame(track);
 			};
@@ -645,8 +709,8 @@
 
 	window.addEventListener('resize', () => {
 		if (calloutEl) positionCallout();
-		if (active && !stepCompleting && coachEl) {
-			if (stepIdx <= 1) positionCoach('above-subbar');
+		if (active && !stepCompleting && coachEl && stepIdx === 0) {
+			positionCoach('above-subbar');
 		}
 	});
 
@@ -665,7 +729,6 @@
 		showDone,
 	};
 
-	/* Wait briefly after load, then display the entry callout */
 	window.addEventListener('load', () => {
 		const params = new URLSearchParams(location.search);
 		const testMode = params.get('tut');
@@ -674,7 +737,7 @@
 			return;
 		}
 		if (testMode && /^[1-5]$/.test(testMode)) {
-			setTimeout(() => start(Number(testMode) - 1), 600);
+			setTimeout(() => start(Number(testMode) - 1), 650);
 			return;
 		}
 		setTimeout(() => {
