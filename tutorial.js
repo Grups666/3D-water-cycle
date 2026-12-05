@@ -1,6 +1,6 @@
-/* Interactive 3D Water Cycle — 5-Step Game-Style Guided Tutorial (v2)
+/* Interactive 3D Water Cycle — 5-Step Game-Style Guided Tutorial (v2.1)
  * Step 1: Orbit & Zoom (dual checklist on live 3D canvas)
- * Step 2: Inspect a pool or flux (central highlighted label + unmistakable "Click here" beacon)
+ * Step 2: Inspect the wetlands pool (central wetlands label + unmistakable "Click wetlands" beacon)
  * Step 3: Explode into 6 modules (L1 macro deconstruction)
  * Step 4: Open a module's L2 internal layers (L2 stratigraphic deconstruction)
  * Step 5: Unlock Reference & Quantitative Data (bottom-right dock + scroll-lock explanation)
@@ -18,16 +18,14 @@
 	const scrollCue = document.getElementById('cyw-wc-scroll-cue');
 	if (!triggerBtn || !canvas) return;
 
-	/* Prefer prominent CENTRAL labels so Step 2 is instantly obvious at a glance */
+	/* Prefer wetlands explicitly in Step 2 so the user has an unambiguous target */
 	const PREFERRED_LABELS = [
+		'p_wet_fresh',
+		'p_wet_brack',
 		'p_rivers',
 		'p_reservoirs',
 		'p_soil',
-		'p_glacier',
 		'p_lake_fresh',
-		'p_atm_land',
-		'p_gw',
-		'p_ocean_mix',
 	];
 
 	const CALLOUT_DURATION = 5000;
@@ -41,8 +39,8 @@
 		},
 		{
 			id: 'inspect',
-			title: 'Inspect a pool or flux',
-			desc: 'Click the glowing label to open its global volume, upstream sources, and outflow pathways.',
+			title: 'Inspect the wetlands pool',
+			desc: 'Click the highlighted wetlands label to view its global storage volume, upstream sources, and outflow pathways.',
 		},
 		{
 			id: 'explode',
@@ -417,11 +415,10 @@
 
 	function showDone() {
 		clearStepResources();
-		if (!active) {
-			active = true;
-			document.body.classList.add('wc-tut-active');
-			ensureExitButton();
-		}
+		if (exitBtn) { exitBtn.remove(); exitBtn = null; }
+		active = false;
+		stepCompleting = false;
+		document.body.classList.remove('wc-tut-active');
 
 		const card = document.createElement('div');
 		card.className = 'wc-tut-done';
@@ -434,11 +431,14 @@
 			'<h3>You’re all set</h3>' +
 			'<p>You know how to orbit and zoom, inspect pools and fluxes, explode L1 modules, open L2 internal layers, and unlock the USGS data tables.</p>' +
 			'<div class="wc-tut-done-actions">' +
-				'<button type="button" class="wc-tut-btn-primary" data-tut-overview>Back to 3D overview</button>' +
-				'<button type="button" class="wc-tut-btn-quiet" data-tut-close>Keep exploring</button>' +
+				'<button type="button" class="wc-tut-btn-primary" data-tut-overview>' +
+					'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px" aria-hidden="true"><path d="M8 12.5v-9M4 7.5l4-4 4 4"/></svg>' +
+					'<span>Back to 3D view</span>' +
+				'</button>' +
 			'</div>';
 
 		card.querySelector('[data-tut-overview]')?.addEventListener('click', () => {
+			stop();
 			window.scrollTo({ top: 0, behavior: 'smooth' });
 			const c = api();
 			if (c) {
@@ -446,9 +446,13 @@
 				c.setArchitectureMode?.('coupled');
 				c.zoomToSubsystem?.('overview');
 			}
-			stop();
+			setTimeout(() => {
+				if (window.scrollY <= 8) {
+					window.scrollTo(0, 0);
+					window.dispatchEvent(new Event('scroll'));
+				}
+			}, 1350);
 		});
-		card.querySelector('[data-tut-close]')?.addEventListener('click', stop);
 
 		document.body.appendChild(card);
 		doneEl = card;
@@ -561,24 +565,44 @@
 			return;
 		}
 
-		/* Step 2: Inspect a pool or flux (unmistakable central label + Click here beacon + adjacent coach) */
+		/* Step 2: Inspect the wetlands pool (central wetlands label + Click wetlands beacon + adjacent coach) */
 		if (s.id === 'inspect') {
 			c?.clearFocus?.();
 			if (c?.getArchitectureState?.()?.archMode !== 'coupled') {
 				c?.setArchitectureMode?.('coupled', { fly: false });
 			}
+			const wetCandidate =
+				labelsWrap?.querySelector('.wc-lb[data-nid="p_wet_fresh"]') ||
+				labelsWrap?.querySelector('.wc-lb[data-nid="p_wet_brack"]');
+			const wetRect = wetCandidate?.getBoundingClientRect();
+			const wetVisible =
+				wetCandidate &&
+				!wetCandidate.classList.contains('is-hidden-scale') &&
+				!wetCandidate.classList.contains('is-occluded') &&
+				wetRect &&
+				wetRect.width > 20 &&
+				wetRect.left >= 40 &&
+				wetRect.right <= window.innerWidth - 40 &&
+				wetRect.top >= 80 &&
+				wetRect.bottom <= window.innerHeight - 120;
+			if (!wetVisible) {
+				c?.zoomToSubsystem?.('overview');
+			}
 			buildCoach(idx);
-			ensureSpotlight('Click this label', false);
+			ensureSpotlight('Click wetlands', false);
 			let targetEl = findBestVisibleLabel();
 			const track = () => {
 				if (!active || stepCompleting) return;
 				const st = api()?.getArchitectureState?.();
 				const insp = document.getElementById('cyw-wc-inspector');
 				if ((st && st.inspectorOpen) || (insp && !insp.classList.contains('is-closed'))) {
-					completeCurrentStep('Inspector opened!');
+					completeCurrentStep('Wetlands inspected!');
 					return;
 				}
-				if (!targetEl || !document.contains(targetEl) || targetEl.classList.contains('is-occluded') || targetEl.classList.contains('is-hidden-scale')) {
+				const freshWet = labelsWrap?.querySelector('.wc-lb[data-nid="p_wet_fresh"]');
+				if (freshWet && !freshWet.classList.contains('is-occluded') && !freshWet.classList.contains('is-hidden-scale')) {
+					targetEl = freshWet;
+				} else if (!targetEl || !document.contains(targetEl) || targetEl.classList.contains('is-occluded') || targetEl.classList.contains('is-hidden-scale')) {
 					targetEl = findBestVisibleLabel();
 				}
 				if (targetEl) {
@@ -717,6 +741,7 @@
 	document.addEventListener('keydown', e => {
 		if (e.key === 'Escape') {
 			if (calloutEl) dismissCallout(false);
+			else if (doneEl) stop();
 			else if (active) stop();
 		}
 	});
@@ -733,7 +758,7 @@
 		const params = new URLSearchParams(location.search);
 		const testMode = params.get('tut');
 		if (testMode === 'done') {
-			setTimeout(() => showDone(), 500);
+			setTimeout(() => showDone(), 550);
 			return;
 		}
 		if (testMode && /^[1-5]$/.test(testMode)) {
