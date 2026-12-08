@@ -27,6 +27,7 @@ const _TILT_LIMIT = Math.cos( 70 * MathUtils.DEG2RAD );
 
 const _v = new Vector3();
 const _lookTarget = new Vector3();
+const _worldFromPivot = new Vector3();
 const _yAxis = new Vector3( 0, 1, 0 );
 const _rightAxis = new Vector3();
 const _twoPI = 2 * Math.PI;
@@ -59,6 +60,7 @@ class OrbitControls extends Controls {
 
 		// Offset from orbit pivot (this.target) to actual camera sight look-at point
 		this.lookOffset = new Vector3();
+		this.recenterOnMove = false;
 
 		// Sets the 3D cursor (similar to Blender), from which the maxTargetRadius takes effect
 		this.cursor = new Vector3();
@@ -307,6 +309,7 @@ class OrbitControls extends Controls {
 	clearLookOffset() {
 
 		this.lookOffset.set( 0, 0, 0 );
+		this.recenterOnMove = false;
 
 	}
 
@@ -319,10 +322,11 @@ class OrbitControls extends Controls {
 
 	}
 
-	setOrbitPivot( newPivot ) {
+	setOrbitPivot( newPivot, recenterOnMove = false ) {
 
 		this.lookOffset.add( this.target ).sub( newPivot );
 		this.target.copy( newPivot );
+		this.recenterOnMove = Boolean( recenterOnMove );
 		this._panOffset.set( 0, 0, 0 );
 		this._lastTargetPosition.copy( this.target );
 
@@ -414,6 +418,26 @@ class OrbitControls extends Controls {
 
 			this.lookOffset.applyQuaternion( this._quatInverse );
 
+			if ( this.recenterOnMove ) {
+
+				// Keep camera world distance to restored pivot invariant while smoothly aligning sightline to pivot during active orbit
+				const stepAngle = Math.hypot( appliedDTheta, appliedDPhi );
+				const decay = Math.exp( - 3.6 * stepAngle );
+				_v.setFromSpherical( this._spherical ).applyQuaternion( this._quatInverse );
+				_worldFromPivot.copy( _v ).add( this.lookOffset );
+				this.lookOffset.multiplyScalar( decay );
+				if ( this.lookOffset.lengthSq() < 1e-5 ) {
+
+					this.lookOffset.set( 0, 0, 0 );
+
+				}
+				_v.copy( _worldFromPivot ).sub( this.lookOffset ).applyQuaternion( this._quat );
+				this._spherical.setFromVector3( _v );
+				this._spherical.phi = Math.max( this.minPolarAngle, Math.min( this.maxPolarAngle, this._spherical.phi ) );
+				this._spherical.makeSafe();
+
+			}
+
 		}
 
 
@@ -478,76 +502,104 @@ class OrbitControls extends Controls {
 		// adjust camera position
 		if ( this.zoomToCursor && this._performCursorZoom ) {
 
-			let newRadius = null;
-			if ( this.object.isPerspectiveCamera ) {
+			if ( this.recenterOnMove && this._scale > 1 && this.lookOffset.lengthSq() > 1e-5 ) {
 
-				// move the camera down the pointer ray
-				// this method avoids floating point error
-				const prevRadius = _v.length();
-				newRadius = this._clampDistance( prevRadius * this._scale );
+				// When zooming out after closing a local focus, pull smoothly back around the restored canonical center
+				const prevPivotVec = _lookTarget.copy( this.object.position ).sub( this.target );
+				const prevDist = prevPivotVec.length();
+				const nextDist = this._clampDistance( prevDist * this._scale );
+				if ( prevDist > _EPS ) {
 
-				const radiusDelta = prevRadius - newRadius;
-				this.object.position.addScaledVector( this._dollyDirection, radiusDelta );
+					prevPivotVec.multiplyScalar( nextDist / prevDist );
+					this.object.position.copy( this.target ).add( prevPivotVec );
+
+				}
+				const decay = Math.pow( this._scale, - 2.8 );
+				this.lookOffset.multiplyScalar( decay );
+				if ( this.lookOffset.lengthSq() < 1e-5 ) {
+
+					this.lookOffset.set( 0, 0, 0 );
+
+				}
+				_lookTarget.copy( this.target ).add( this.lookOffset );
+				this.object.lookAt( _lookTarget );
 				this.object.updateMatrixWorld();
-
-				zoomChanged = !! radiusDelta;
-
-			} else if ( this.object.isOrthographicCamera ) {
-
-				// adjust the ortho camera position based on zoom changes
-				const mouseBefore = new Vector3( this._mouse.x, this._mouse.y, 0 );
-				mouseBefore.unproject( this.object );
-
-				const prevZoom = this.object.zoom;
-				this.object.zoom = Math.max( this.minZoom, Math.min( this.maxZoom, this.object.zoom / this._scale ) );
-				this.object.updateProjectionMatrix();
-
-				zoomChanged = prevZoom !== this.object.zoom;
-
-				const mouseAfter = new Vector3( this._mouse.x, this._mouse.y, 0 );
-				mouseAfter.unproject( this.object );
-
-				this.object.position.sub( mouseAfter ).add( mouseBefore );
-				this.object.updateMatrixWorld();
-
-				newRadius = _v.length();
+				zoomChanged = Math.abs( nextDist - prevDist ) > _EPS;
 
 			} else {
 
-				console.warn( 'WARNING: OrbitControls.js encountered an unknown camera type - zoom to cursor disabled.' );
-				this.zoomToCursor = false;
+				let newRadius = null;
+				if ( this.object.isPerspectiveCamera ) {
 
-			}
+					// move the camera down the pointer ray
+					// this method avoids floating point error
+					const prevRadius = _v.length();
+					newRadius = this._clampDistance( prevRadius * this._scale );
 
-			// handle the placement of the target
-			if ( newRadius !== null ) {
+					const radiusDelta = prevRadius - newRadius;
+					this.object.position.addScaledVector( this._dollyDirection, radiusDelta );
+					this.object.updateMatrixWorld();
 
-				if ( this.screenSpacePanning ) {
+					zoomChanged = !! radiusDelta;
 
-					// keep sight look-target in front of the new camera position while preserving orbit pivot
-					_lookTarget.set( 0, 0, - 1 )
-						.transformDirection( this.object.matrix )
-						.multiplyScalar( newRadius )
-						.add( this.object.position );
-					this.lookOffset.copy( _lookTarget ).sub( this.target );
-					this.lookOffset.clampLength( 0, 160 );
+				} else if ( this.object.isOrthographicCamera ) {
+
+					// adjust the ortho camera position based on zoom changes
+					const mouseBefore = new Vector3( this._mouse.x, this._mouse.y, 0 );
+					mouseBefore.unproject( this.object );
+
+					const prevZoom = this.object.zoom;
+					this.object.zoom = Math.max( this.minZoom, Math.min( this.maxZoom, this.object.zoom / this._scale ) );
+					this.object.updateProjectionMatrix();
+
+					zoomChanged = prevZoom !== this.object.zoom;
+
+					const mouseAfter = new Vector3( this._mouse.x, this._mouse.y, 0 );
+					mouseAfter.unproject( this.object );
+
+					this.object.position.sub( mouseAfter ).add( mouseBefore );
+					this.object.updateMatrixWorld();
+
+					newRadius = _v.length();
 
 				} else {
 
-					// get the ray and translation plane to compute target
-					_ray.origin.copy( this.object.position );
-					_ray.direction.set( 0, 0, - 1 ).transformDirection( this.object.matrix );
+					console.warn( 'WARNING: OrbitControls.js encountered an unknown camera type - zoom to cursor disabled.' );
+					this.zoomToCursor = false;
 
-					// if the camera is 20 degrees above the horizon then don't adjust the focus target to avoid
-					// extremely large values
-					if ( Math.abs( this.object.up.dot( _ray.direction ) ) < _TILT_LIMIT ) {
+				}
 
-						this.object.lookAt( this.target );
+				// handle the placement of the target
+				if ( newRadius !== null ) {
+
+					if ( this.screenSpacePanning ) {
+
+						// keep sight look-target in front of the new camera position while preserving orbit pivot
+						_lookTarget.set( 0, 0, - 1 )
+							.transformDirection( this.object.matrix )
+							.multiplyScalar( newRadius )
+							.add( this.object.position );
+						this.lookOffset.copy( _lookTarget ).sub( this.target );
+						this.lookOffset.clampLength( 0, 160 );
 
 					} else {
 
-						_plane.setFromNormalAndCoplanarPoint( this.object.up, this.target );
-						_ray.intersectPlane( _plane, this.target );
+						// get the ray and translation plane to compute target
+						_ray.origin.copy( this.object.position );
+						_ray.direction.set( 0, 0, - 1 ).transformDirection( this.object.matrix );
+
+						// if the camera is 20 degrees above the horizon then don't adjust the focus target to avoid
+						// extremely large values
+						if ( Math.abs( this.object.up.dot( _ray.direction ) ) < _TILT_LIMIT ) {
+
+							this.object.lookAt( this.target );
+
+						} else {
+
+							_plane.setFromNormalAndCoplanarPoint( this.object.up, this.target );
+							_ray.intersectPlane( _plane, this.target );
+
+						}
 
 					}
 

@@ -1,5 +1,5 @@
 import * as THREE from '../../assets/vendor/three.module.min.js';
-import { OrbitControls } from '../../assets/vendor/OrbitControls.js';
+import { OrbitControls } from '../../assets/vendor/OrbitControls.js?v=20261209b';
 import { CSS2DRenderer, CSS2DObject } from '../../assets/vendor/CSS2DRenderer.js';
 
 /* ==========================================================================
@@ -218,6 +218,7 @@ function initWaterCycleApp() {
 
 	const controls = new OrbitControls(camera, canvas);
 	controls.target.copy(CAM_TGT);
+	controls.recenterOnMove = true;
 	controls.enableDamping = true;
 	controls.dampingFactor = 0.08;
 	controls.zoomToCursor = true;
@@ -2881,15 +2882,12 @@ function initWaterCycleApp() {
 			}
 			return EXP_CAM_TGT;
 		}
-		if (state.pinnedCluster && CLUSTERS[state.pinnedCluster]) {
-			return CLUSTERS[state.pinnedCluster].camTgt;
-		}
 		return CAM_TGT;
 	}
 
 	function restoreCanonicalPivot() {
 		flight = null;
-		controls.setOrbitPivot(getCanonicalModeCenter());
+		controls.setOrbitPivot(getCanonicalModeCenter(), true);
 	}
 
 	function abortFlight() {
@@ -3265,7 +3263,7 @@ function initWaterCycleApp() {
 			}
 
 			if (prevPinned && !state.pinnedCluster && !flight && !state.selectedId && !state.customLens) {
-				controls.setOrbitPivot(CAM_TGT);
+				controls.setOrbitPivot(CAM_TGT, true);
 			}
 
 			if (nearestCluster !== 'overview') revealedClusters.add(nearestCluster);
@@ -4441,7 +4439,9 @@ function initWaterCycleApp() {
 				flight = null;
 				if (endPivot) {
 					controls.update();
-					controls.setOrbitPivot(endPivot);
+					controls.setOrbitPivot(endPivot, false);
+				} else {
+					controls.recenterOnMove = !state.selectedId;
 				}
 				rebuildFocusArcs();
 			}
