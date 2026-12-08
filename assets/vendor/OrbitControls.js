@@ -26,6 +26,9 @@ const _plane = new Plane();
 const _TILT_LIMIT = Math.cos( 70 * MathUtils.DEG2RAD );
 
 const _v = new Vector3();
+const _lookTarget = new Vector3();
+const _yAxis = new Vector3( 0, 1, 0 );
+const _rightAxis = new Vector3();
 const _twoPI = 2 * Math.PI;
 
 const _STATE = {
@@ -53,6 +56,9 @@ class OrbitControls extends Controls {
 
 		// "target" sets the location of focus, where the object orbits around
 		this.target = new Vector3();
+
+		// Offset from orbit pivot (this.target) to actual camera sight look-at point
+		this.lookOffset = new Vector3();
 
 		// Sets the 3D cursor (similar to Blender), from which the maxTargetRadius takes effect
 		this.cursor = new Vector3();
@@ -116,6 +122,7 @@ class OrbitControls extends Controls {
 
 		// for reset
 		this.target0 = this.target.clone();
+		this.lookOffset0 = this.lookOffset.clone();
 		this.position0 = this.object.position.clone();
 		this.zoom0 = this.object.zoom;
 
@@ -269,6 +276,7 @@ class OrbitControls extends Controls {
 	saveState() {
 
 		this.target0.copy( this.target );
+		this.lookOffset0.copy( this.lookOffset );
 		this.position0.copy( this.object.position );
 		this.zoom0 = this.object.zoom;
 
@@ -277,6 +285,7 @@ class OrbitControls extends Controls {
 	reset() {
 
 		this.target.copy( this.target0 );
+		this.lookOffset.copy( this.lookOffset0 );
 		this.object.position.copy( this.position0 );
 		this.object.zoom = this.zoom0;
 
@@ -289,17 +298,50 @@ class OrbitControls extends Controls {
 
 	}
 
+	getLookTarget( out = new Vector3() ) {
+
+		return out.copy( this.target ).add( this.lookOffset );
+
+	}
+
+	clearLookOffset() {
+
+		this.lookOffset.set( 0, 0, 0 );
+
+	}
+
+	stopDamping() {
+
+		this._sphericalDelta.set( 0, 0, 0 );
+		this._panOffset.set( 0, 0, 0 );
+		this._scale = 1;
+		this._performCursorZoom = false;
+
+	}
+
+	setOrbitPivot( newPivot ) {
+
+		this.lookOffset.add( this.target ).sub( newPivot );
+		this.target.copy( newPivot );
+		this._panOffset.set( 0, 0, 0 );
+		this._lastTargetPosition.copy( this.target );
+
+	}
+
 	update( deltaTime = null ) {
 
 		const position = this.object.position;
 
-		_v.copy( position ).sub( this.target );
+		_lookTarget.copy( this.target ).add( this.lookOffset );
+		_v.copy( position ).sub( _lookTarget );
 
 		// rotate offset to "y-axis-is-up" space
 		_v.applyQuaternion( this._quat );
 
 		// angle from z-axis around y-axis
 		this._spherical.setFromVector3( _v );
+		const prevTheta = this._spherical.theta;
+		const prevPhi = this._spherical.phi;
 
 		if ( this.autoRotate && this.state === _STATE.NONE ) {
 
@@ -349,6 +391,31 @@ class OrbitControls extends Controls {
 
 		this._spherical.makeSafe();
 
+		const appliedDTheta = this._spherical.theta - prevTheta;
+		const appliedDPhi = this._spherical.phi - prevPhi;
+
+		if ( ( appliedDTheta !== 0 || appliedDPhi !== 0 ) &&
+			( this.lookOffset.x !== 0 || this.lookOffset.y !== 0 || this.lookOffset.z !== 0 ) ) {
+
+			this.lookOffset.applyQuaternion( this._quat );
+
+			if ( appliedDTheta !== 0 ) {
+
+				this.lookOffset.applyAxisAngle( _yAxis, appliedDTheta );
+
+			}
+
+			if ( appliedDPhi !== 0 ) {
+
+				_rightAxis.set( Math.cos( this._spherical.theta ), 0, - Math.sin( this._spherical.theta ) );
+				this.lookOffset.applyAxisAngle( _rightAxis, appliedDPhi );
+
+			}
+
+			this.lookOffset.applyQuaternion( this._quatInverse );
+
+		}
+
 
 		// move target to panned location
 
@@ -382,14 +449,16 @@ class OrbitControls extends Controls {
 
 		}
 
+		_lookTarget.copy( this.target ).add( this.lookOffset );
+
 		_v.setFromSpherical( this._spherical );
 
 		// rotate offset back to "camera-up-vector-is-up" space
 		_v.applyQuaternion( this._quatInverse );
 
-		position.copy( this.target ).add( _v );
+		position.copy( _lookTarget ).add( _v );
 
-		this.object.lookAt( this.target );
+		this.object.lookAt( _lookTarget );
 
 		if ( this.enableDamping === true ) {
 
@@ -455,11 +524,13 @@ class OrbitControls extends Controls {
 
 				if ( this.screenSpacePanning ) {
 
-					// position the orbit target in front of the new camera position
-					this.target.set( 0, 0, - 1 )
+					// keep sight look-target in front of the new camera position while preserving orbit pivot
+					_lookTarget.set( 0, 0, - 1 )
 						.transformDirection( this.object.matrix )
 						.multiplyScalar( newRadius )
 						.add( this.object.position );
+					this.lookOffset.copy( _lookTarget ).sub( this.target );
+					this.lookOffset.clampLength( 0, 160 );
 
 				} else {
 
@@ -594,7 +665,8 @@ class OrbitControls extends Controls {
 
 			// perspective
 			const position = this.object.position;
-			_v.copy( position ).sub( this.target );
+			_lookTarget.copy( this.target ).add( this.lookOffset );
+			_v.copy( position ).sub( _lookTarget );
 			let targetDistance = _v.length();
 
 			// half of the fov is center to top of screen

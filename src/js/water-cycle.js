@@ -2874,14 +2874,46 @@ function initWaterCycleApp() {
 		tgt: EXP_CAM_TGT
 	});
 
-	function flyCameraTo(targetPos, targetLook, durationMs = 780) {
+	function getCanonicalModeCenter() {
+		if (state.archMode === 'exploded') {
+			if (state.isolatedMod !== 'all' && MODULES[state.isolatedMod]) {
+				return MODULES[state.isolatedMod].camTgt;
+			}
+			return EXP_CAM_TGT;
+		}
+		if (state.pinnedCluster && CLUSTERS[state.pinnedCluster]) {
+			return CLUSTERS[state.pinnedCluster].camTgt;
+		}
+		return CAM_TGT;
+	}
+
+	function restoreCanonicalPivot() {
+		flight = null;
+		controls.setOrbitPivot(getCanonicalModeCenter());
+	}
+
+	function abortFlight() {
+		if (!flight) return;
+		const endPivot = flight.pivot;
+		flight = null;
+		if (endPivot && state.selectedId) {
+			controls.setOrbitPivot(endPivot);
+		}
+	}
+
+	function flyCameraTo(targetPos, targetLook, durationMs = 780, finalPivot = null) {
+		const curLook = controls.getLookTarget();
+		controls.stopDamping();
+		controls.clearLookOffset();
+		controls.target.copy(curLook);
 		flight = {
 			t0: performance.now(),
 			dur: durationMs,
 			p0: camera.position.clone(),
 			p1: targetPos.clone(),
-			l0: controls.target.clone(),
-			l1: targetLook.clone()
+			l0: curLook,
+			l1: targetLook.clone(),
+			pivot: finalPivot ? finalPivot.clone() : null
 		};
 		needsRender = true;
 	}
@@ -3207,6 +3239,7 @@ function initWaterCycleApp() {
 			const effDist = weightedDistDen > 0.02 ? (weightedDistNum / weightedDistDen) : 999;
 			const wasOverview = (state.activeCluster === 'overview');
 			const distThreshold = wasOverview ? 55.0 : 60.5;
+			const prevPinned = state.pinnedCluster;
 
 			if (flight && state.pinnedCluster) {
 				nearestCluster = state.pinnedCluster;
@@ -3229,6 +3262,10 @@ function initWaterCycleApp() {
 			} else {
 				state.pinnedCluster = null;
 				nearestCluster = 'overview';
+			}
+
+			if (prevPinned && !state.pinnedCluster && !flight && !state.selectedId && !state.customLens) {
+				controls.setOrbitPivot(CAM_TGT);
 			}
 
 			if (nearestCluster !== 'overview') revealedClusters.add(nearestCluster);
@@ -3744,6 +3781,7 @@ function initWaterCycleApp() {
 			startSubExplosionTransition(null, false, 680);
 			startExplosionTransition(0.0, 820);
 			if (fly) flyCameraTo(CAM_POS, CAM_TGT, 820);
+			else if (!state.selectedId && !state.customLens) restoreCanonicalPivot();
 			renderInspector();
 		} else {
 			startExplosionTransition(1.0, 860);
@@ -3756,6 +3794,8 @@ function initWaterCycleApp() {
 				if (fly) {
 					const ep = getExpCamPose();
 					flyCameraTo(ep.pos, ep.tgt, 880);
+				} else if (!state.selectedId && !state.customLens) {
+					restoreCanonicalPivot();
 				}
 				renderInspector();
 			}
@@ -3789,6 +3829,8 @@ function initWaterCycleApp() {
 			if (fly) {
 				const ep = getExpCamPose();
 				flyCameraTo(ep.pos, ep.tgt, 840);
+			} else {
+				restoreCanonicalPivot();
 			}
 		} else {
 			/* Option B: Selecting any region automatically expands its internal 3D visual sub-layers */
@@ -3797,6 +3839,7 @@ function initWaterCycleApp() {
 			startSubExplosionTransition(validKey, true, 780);
 			if (archTag) archTag.textContent = 'Sub-Expanded';
 			if (fly) flyCameraTo(MODULES[validKey].camPos, MODULES[validKey].camTgt, 800);
+			else restoreCanonicalPivot();
 		}
 
 		syncCouplers();
@@ -3821,13 +3864,26 @@ function initWaterCycleApp() {
 	}
 
 	function closeInspector() {
+		if (state.selectedId || state.customLens) {
+			state.selectedId = null;
+			state.customLens = null;
+			restoreCanonicalPivot();
+			clearFocusArcs();
+			if (state.archMode === 'exploded' && state.isolatedMod !== 'all') {
+				state.inspectorOpen = true;
+				renderInspector();
+			} else {
+				setInspectorOpen(false);
+			}
+			syncLabelsAndTopology();
+			return;
+		}
 		if (state.archMode === 'exploded' && state.isolatedMod !== 'all') {
 			isolateModule('all');
 			return;
 		}
-		state.selectedId = null;
-		state.customLens = null;
 		setInspectorOpen(false);
+		restoreCanonicalPivot();
 		clearFocusArcs();
 		syncLabelsAndTopology();
 	}
@@ -3894,22 +3950,31 @@ function initWaterCycleApp() {
 				const look = m.camTgt.clone()
 					.addScaledVector(rHat, rMid + corridorShiftR)
 					.addScaledVector(uHat, uMid);
-				flyCameraTo(look.clone().addScaledVector(wDir, dReq), look, 680);
+				flyCameraTo(look.clone().addScaledVector(wDir, dReq), look, 680, predictedNodePos(sel, iso));
 			} else if (m) {
-				flyCameraTo(m.camPos, m.camTgt, 620);
+				flyCameraTo(m.camPos, m.camTgt, 620, predictedNodePos(sel, iso));
 			}
-		} else if (!state.selectedId && state.archMode === 'exploded' && state.isolatedMod !== 'all' && MODULES[state.isolatedMod]) {
+		} else if (state.selectedId && !fly) {
+			const sel = NODE_BY_ID[state.selectedId];
+			flight = null;
+			controls.setOrbitPivot(new THREE.Vector3(...sel.pos));
+		} else if (!state.selectedId && !fly) {
+			restoreCanonicalPivot();
+		} else if (!state.selectedId && fly && state.archMode === 'exploded' && state.isolatedMod !== 'all' && MODULES[state.isolatedMod]) {
 			flyCameraTo(MODULES[state.isolatedMod].camPos, MODULES[state.isolatedMod].camTgt, 620);
 		}
 		if (fly && state.selectedId) {
 			const n = NODE_BY_ID[state.selectedId];
+			const nodePivot = (state.archMode === 'exploded')
+				? predictedNodePos(n, state.isolatedMod !== 'all' ? state.isolatedMod : null)
+				: new THREE.Vector3(...n.pos);
 			if (state.archMode === 'exploded' && MODULES[n.mod]) {
-				const tgt = new THREE.Vector3(...n.pos);
+				const tgt = nodePivot.clone();
 				const dir = MODULES[n.mod].camPos.clone().sub(MODULES[n.mod].camTgt).multiplyScalar(0.85);
-				flyCameraTo(tgt.clone().add(dir), tgt);
+				flyCameraTo(tgt.clone().add(dir), tgt, 780, nodePivot);
 			} else if (n.level === 1 && CLUSTERS[n.cluster]) {
 				const cl = CLUSTERS[n.cluster];
-				flyCameraTo(cl.camPos, new THREE.Vector3(...n.pos));
+				flyCameraTo(cl.camPos, nodePivot, 780, nodePivot);
 			} else {
 				const tgt = new THREE.Vector3(
 					THREE.MathUtils.clamp(n.pos[0] * 0.65, -18, 18),
@@ -3918,7 +3983,7 @@ function initWaterCycleApp() {
 				);
 				const offset = new THREE.Vector3(-6.5, 22.5, 42.0);
 				if (n.pos[2] > 16.5) offset.set(0, 8.5, 34.0);
-				flyCameraTo(tgt.clone().add(offset), tgt);
+				flyCameraTo(tgt.clone().add(offset), tgt, 780, nodePivot);
 			}
 		}
 		rebuildFocusArcs();
@@ -4186,7 +4251,7 @@ function initWaterCycleApp() {
 
 		e.preventDefault();
 		e.stopPropagation();
-		flight = null;
+		abortFlight();
 		const r = canvas.getBoundingClientRect();
 		if (r.width > 10 && r.height > 10) {
 			const cx = THREE.MathUtils.clamp(e.clientX, r.left + 8, r.right - 8);
@@ -4297,8 +4362,8 @@ function initWaterCycleApp() {
 		syncLabelsAndTopology();
 		needsRender = true;
 	});
-	canvas.addEventListener('pointerdown', () => { flight = null; }, { passive: true });
-	canvas.addEventListener('wheel', () => { flight = null; }, { passive: true });
+	canvas.addEventListener('pointerdown', abortFlight, { passive: true });
+	canvas.addEventListener('wheel', abortFlight, { passive: true });
 
 	/* ================= 10. RESIZE & ANIMATION LOOP ================= */
 	let resizingGuard = false;
@@ -4372,7 +4437,12 @@ function initWaterCycleApp() {
 			camera.position.lerpVectors(flight.p0, flight.p1, ease);
 			controls.target.lerpVectors(flight.l0, flight.l1, ease);
 			if (u >= 1) {
+				const endPivot = flight.pivot;
 				flight = null;
+				if (endPivot) {
+					controls.update();
+					controls.setOrbitPivot(endPivot);
+				}
 				rebuildFocusArcs();
 			}
 			syncLabelsAndTopology();
@@ -4381,9 +4451,9 @@ function initWaterCycleApp() {
 
 		const moved = controls.update();
 		if (moved && !flight) {
-			const padX = 32.0 * explodeProgress, padY = 30.0 * explodeProgress, padZ = 20.0 * explodeProgress;
+			const padX = 32.0 * explodeProgress, padY = 36.0 * explodeProgress, padZ = 22.0 * explodeProgress;
 			controls.target.x = THREE.MathUtils.clamp(controls.target.x, -28.5 - padX, 28.5 + padX);
-			controls.target.y = THREE.MathUtils.clamp(controls.target.y, -6.8 - padY, 12.0 + padY);
+			controls.target.y = THREE.MathUtils.clamp(controls.target.y, -6.8 - padY, 13.5 + padY);
 			controls.target.z = THREE.MathUtils.clamp(controls.target.z, -16.5 - padZ, 19.5 + padZ);
 		}
 
@@ -4427,12 +4497,19 @@ function initWaterCycleApp() {
 			state.pinnedCluster = null;
 			const prevDamp = controls.enableDamping;
 			controls.enableDamping = false;
+			controls.stopDamping();
+			controls.clearLookOffset();
 			camera.position.set(pos[0], pos[1], pos[2]);
 			controls.target.set(tgt[0], tgt[1], tgt[2]);
 			controls.update();
 			controls.enableDamping = prevDamp;
 			syncLabelsAndTopology();
 			needsRender = true;
+		},
+		getOrbitCenter: () => [controls.target.x, controls.target.y, controls.target.z],
+		getLookTarget: () => {
+			const t = controls.getLookTarget();
+			return [t.x, t.y, t.z];
 		},
 		getOntology: () => ({
 			nodes: NODES.map(n => ({ ...n })),
